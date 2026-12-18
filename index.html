@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>AI SAFETY CHECKER</title>
+  <style>
+    :root {
+      --bg-primary: #0B1220;
+      --bg-secondary: #121E31;
+      --bg-card: #16243B;
+      --bg-card-hover: #1B2C47;
+      --accent-gold: #D7B875;
+      --accent-gold-soft: rgba(215, 184, 117, 0.16);
+      --accent-gold-border: rgba(215, 184, 117, 0.45);
+      --text-primary: #F4EFE4;
+      --text-secondary: #9FB0C7;
+      --border-subtle: rgba(159, 176, 199, 0.2);
+      --success: #34D399;
+      --warning: #FBBF24;
+      --danger: #F87171;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html { scroll-behavior: smooth; font-size: 16px; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-primary);
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(215, 184, 117, 0.09), transparent 36%),
+        radial-gradient(circle at 88% 18%, rgba(56, 112, 184, 0.15), transparent 40%);
+      color: var(--text-primary);
+      line-height: 1.55;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    .noscript-banner {
+      background: #2C2210;
+      color: #FDE68A;
+      border: 1px solid #D7B875;
+      padding: 14px 16px;
+      margin: 14px;
+      border-radius: 12px;
+      font-size: 0.92rem;
+    }
+
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11, 18, 32, 0.96);
+      border-bottom: 1px solid var(--border-subtle);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+    }
+
+    .header-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+    .brand-logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: rgba(215, 184, 117, 0.18);
+      border: 1px solid var(--accent-gold-border);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--accent-gold);
+      flex-shrink: 0;
+    }
+    .brand-title { font-size: 0.94rem; font-weight: 800; letter-spacing: 0.06em; line-height: 1.15; }
+    .brand-tagline { font-size: 0.62rem; letter-spacing: 0.1em; color: var(--accent-gold); font-weight: 600; }
+
+    .header-controls { display: flex; align-items: center; gap: 8px; }
+
+    .lang-switcher {
+      display: flex; align-items: center; background: var(--bg-secondary);
+      padding: 3px; border-radius: 10px; border: 1px solid var(--border-subtle); gap: 2px;
+    }
+    .lang-btn {
+      background: transparent; border: none; color: var(--text-secondary);
+      padding: 6px 8px; border-radius: 7px; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    }
+    .lang-btn.active { background: var(--accent-gold-soft); color: var(--accent-gold); border: 1px solid var(--accent-gold-border); }
+
+    .nav-menu {
+      display: flex; align-items: center; gap: 4px; width: 100%;
+      overflow-x: auto; -webkit-overflow-scrolling: touch;
+      padding: 6px 2px 2px;
+    }
+    .nav-btn {
+      background: var(--bg-secondary); border: 1px solid var(--border-subtle); color: var(--text-secondary);
+      padding: 8px 12px; border-radius: 9px; font-size: 0.84rem; font-weight: 600;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn.active { background: var(--accent-gold); color: #0B1220; border-color: var(--accent-gold); }
+
+    .container { width: 100%; max-width: 1100px; margin: 0 auto; padding: 18px 14px 48px; flex: 1; }
+
+    .toast-wrap {
+      position: fixed; bottom: 16px; left: 14px; right: 14px; z-index: 200;
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none; align-items: center;
+    }
+    .toast {
+      background: #16243B; border: 1px solid var(--accent-gold-border); border-left: 4px solid var(--accent-gold);
+      color: var(--text-primary); padding: 12px 14px; border-radius: 12px; font-size: 0.88rem;
+      max-width: 420px; width: 100%; box-shadow: 0 10px 24px rgba(0,0,0,0.45);
+    }
+    .toast.error { border-left-color: var(--danger); }
+    .toast.success { border-left-color: var(--success); }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .hero {
+      background: linear-gradient(155deg, #121E31, #16243B);
+      border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
+      padding: 24px 18px; margin-bottom: 18px;
+    }
+    .hero-badge {
+      display: inline-block; padding: 5px 12px; border-radius: 999px;
+      background: var(--accent-gold-soft); border: 1px solid var(--accent-gold-border);
+      color: var(--accent-gold); font-size: 0.78rem; font-weight: 600; margin-bottom: 12px;
+    }
+    .hero h1 { font-size: 1.55rem; font-weight: 800; line-height: 1.24; margin-bottom: 10px; color: var(--text-primary); }
+    .hero p { font-size: 0.96rem; color: var(--text-secondary); margin-bottom: 18px; }
+    .hero-actions { display: flex; flex-direction: column; gap: 10px; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 13px 18px; border-radius: var(--radius-md); font-size: 0.96rem; font-weight: 700;
+      cursor: pointer; border: 1px solid transparent; width: 100%; text-align: center;
+    }
+    .btn-primary { background: var(--accent-gold); color: #0B1220; }
+    .btn-secondary { background: var(--bg-secondary); color: var(--text-primary); border-color: var(--border-subtle); }
+
+    .grid-3 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    .card {
+      background: var(--bg-secondary); border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg); padding: 18px;
+    }
+    .card h3 { font-size: 1.05rem; margin-bottom: 6px; color: var(--text-primary); }
+    .card p { font-size: 0.92rem; color: var(--text-secondary); }
+
+    .section-header { margin-bottom: 16px; }
+    .section-header h2 { font-size: 1.38rem; font-weight: 800; margin-bottom: 4px; color: var(--text-primary); }
+    .section-header p { font-size: 0.92rem; color: var(--text-secondary); }
+
+    .quiz-topbar {
+      background: var(--bg-secondary); border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md); padding: 14px; margin-bottom: 14px;
+    }
+    .quiz-meta { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 0.88rem; }
+    .progress-counter { font-weight: 800; color: var(--accent-gold); }
+    .progress-track { width: 100%; height: 9px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: var(--accent-gold); transition: width 0.25s ease; }
+
+    .questions-list { display: flex; flex-direction: column; gap: 12px; }
+    .question-card { background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 16px; }
+    .question-card.answered { border-color: rgba(215, 184, 117, 0.45); }
+    .question-card.unanswered-highlight { border-color: var(--danger); }
+    .q-header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+    .q-badge { font-size: 0.74rem; font-weight: 700; color: var(--accent-gold); background: var(--accent-gold-soft); border: 1px solid var(--accent-gold-border); padding: 3px 9px; border-radius: 999px; }
+    .q-topic { font-size: 0.78rem; color: var(--text-secondary); }
+    .q-text { font-size: 1rem; font-weight: 700; margin-bottom: 12px; color: var(--text-primary); }
+    .options-grid { display: flex; flex-direction: column; gap: 8px; }
+    .option-btn {
+      width: 100%; text-align: left; background: var(--bg-primary); border: 1px solid var(--border-subtle);
+      color: var(--text-primary); padding: 12px; border-radius: 10px; font-size: 0.94rem;
+      cursor: pointer; display: flex; align-items: center; gap: 10px;
+    }
+    .option-btn.selected { background: rgba(215, 184, 117, 0.18); border-color: var(--accent-gold); }
+    .option-marker {
+      width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--border-subtle);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); flex-shrink: 0;
+    }
+    .option-btn.selected .option-marker { background: var(--accent-gold); color: #0B1220; border-color: var(--accent-gold); }
+
+    .lab-tabs { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-bottom: 14px; padding-bottom: 4px; }
+    .lab-tab {
+      background: var(--bg-secondary); border: 1px solid var(--border-subtle); color: var(--text-secondary);
+      padding: 9px 13px; border-radius: 10px; font-weight: 700; font-size: 0.85rem; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .lab-tab.active { background: var(--accent-gold-soft); color: var(--accent-gold); border-color: var(--accent-gold-border); }
+
+    .case-box { background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 16px; margin-bottom: 12px; }
+    .case-quote {
+      background: #0B1220; border: 1px solid var(--border-subtle); border-left: 4px solid var(--accent-gold);
+      border-radius: 10px; padding: 12px 14px; margin: 10px 0; font-size: 0.94rem;
+    }
+    .flag-chip {
+      display: inline-block; padding: 2px 6px; border-radius: 6px;
+      background: rgba(215, 184, 117, 0.16); border: 1px dashed var(--accent-gold-border);
+      cursor: pointer; font-weight: 600;
+    }
+    .flag-chip.picked-ok { background: rgba(52, 211, 153, 0.22); border-style: solid; border-color: var(--success); color: #A7F3D0; }
+
+    .sandbox-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    .field-label { display: block; font-size: 0.84rem; font-weight: 700; color: var(--accent-gold); margin: 10px 0 6px; }
+    select, textarea {
+      width: 100%; background: #0B1220; color: var(--text-primary);
+      border: 1px solid var(--border-subtle); border-radius: 10px; padding: 11px 12px; font-family: inherit; font-size: 16px;
+    }
+    .risk-meter { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #0B1220; border: 1px solid var(--border-subtle); font-weight: 700; font-size: 0.9rem; }
+
+    .check-item {
+      display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px;
+      background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: 12px; margin-bottom: 8px; font-size: 0.94rem;
+    }
+    .check-item input { width: 20px; height: 20px; accent-color: var(--accent-gold); margin-top: 2px; flex-shrink: 0; }
+
+    .rules-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    .rule-card { background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 16px; }
+    .rule-num {
+      width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+      background: var(--accent-gold-soft); border: 1px solid var(--accent-gold-border); color: var(--accent-gold);
+      font-weight: 800; font-size: 0.9rem; margin-bottom: 8px;
+    }
+    .rule-example { margin-top: 10px; background: rgba(11,18,32,0.75); border-left: 3px solid var(--accent-gold); padding: 9px 11px; border-radius: 0 8px 8px 0; font-size: 0.88rem; }
+
+    .result-panel { background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 20px 16px; }
+    .result-layout { display: grid; grid-template-columns: 1fr; gap: 18px; align-items: center; }
+    .ring-wrap { position: relative; width: 170px; height: 170px; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
+    .ring-svg { width: 170px; height: 170px; transform: rotate(-90deg); }
+    .ring-bg { fill: none; stroke: rgba(255,255,255,0.1); stroke-width: 12; }
+    .ring-fill { fill: none; stroke-width: 12; stroke-linecap: round; }
+    .ring-center { position: absolute; text-align: center; }
+    .ring-score { font-size: 1.9rem; font-weight: 800; line-height: 1.1; }
+    .ring-pct { font-size: 0.88rem; font-weight: 700; color: var(--accent-gold); }
+
+    .result-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+    .stat-box { background: #0B1220; border: 1px solid var(--border-subtle); border-radius: 10px; padding: 9px; text-align: center; }
+    .stat-label { font-size: 0.7rem; color: var(--text-secondary); }
+    .stat-value { font-size: 0.98rem; font-weight: 800; }
+    .result-desc { background: rgba(11,18,32,0.55); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px; margin-bottom: 14px; font-size: 0.92rem; }
+    .result-actions { display: flex; flex-direction: column; gap: 8px; }
+
+    .review-list { margin-top: 18px; display: flex; flex-direction: column; gap: 10px; }
+    .review-item { background: #0B1220; border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px; font-size: 0.9rem; }
+    .review-item.ok { border-left: 4px solid var(--success); }
+    .review-item.bad { border-left: 4px solid var(--danger); }
+    .review-exp { color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px; }
+
+    .empty-state { text-align: center; padding: 32px 16px; background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+    .site-footer { border-top: 1px solid var(--border-subtle); padding: 14px; text-align: center; color: var(--text-secondary); font-size: 0.8rem; }
+
+    @media (min-width: 720px) {
+      .hero { padding: 36px 32px; }
+      .hero h1 { font-size: 2.2rem; }
+      .hero-actions, .result-actions { flex-direction: row; flex-wrap: wrap; }
+      .btn { width: auto; }
+      .grid-3 { grid-template-columns: repeat(3, 1fr); }
+      .rules-grid, .sandbox-grid { grid-template-columns: 1fr 1fr; }
+      .result-layout { grid-template-columns: 200px 1fr; }
+      .nav-menu { width: auto; padding: 0; overflow-x: visible; }
+    }
+  </style>
+</head>
+<body>
+  <noscript>
+    <div class="noscript-banner">
+      В этом просмотрщике (например, внутри Telegram или Файлов iPhone) отключён JavaScript — поэтому ниже показана только стартовая страница. Чтобы работали тест, практикум и переключение языков, откройте файл в <strong>Safari / Chrome</strong> или загрузите его на Netlify Drop / GitHub Pages.
+    </div>
+  </noscript>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand" onclick="navigateTo('home')">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L4 6v6c0 5.25 3.4 10.15 8 11.5 4.6-1.35 8-6.25 8-11.5V6l-8-4z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">AI SAFETY CHECKER</div>
+          <div class="brand-tagline">RESPONSIBLE AI • SECURITY</div>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="lang-switcher">
+          <button type="button" class="lang-btn" data-lang="kk" onclick="setLanguage('kk')">Қаз</button>
+          <button type="button" class="lang-btn active" data-lang="ru" onclick="setLanguage('ru')">Рус</button>
+          <button type="button" class="lang-btn" data-lang="en" onclick="setLanguage('en')">Eng</button>
+        </div>
+      </div>
+
+      <nav class="nav-menu" id="navMenu">
+        <button type="button" class="nav-btn active" data-view="home" onclick="navigateTo('home')" data-i18n="nav.home">Главная</button>
+        <button type="button" class="nav-btn" data-view="quiz" onclick="navigateTo('quiz')" data-i18n="nav.quiz">Тест</button>
+        <button type="button" class="nav-btn" data-view="labs" onclick="navigateTo('labs')" data-i18n="nav.labs">Практикум</button>
+        <button type="button" class="nav-btn" data-view="rules" onclick="navigateTo('rules')" data-i18n="nav.rules">Правила</button>
+        <button type="button" class="nav-btn" data-view="my-result" onclick="navigateTo('my-result')" data-i18n="nav.myResult">Мой результат</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <main class="container">
+    <section class="view active" id="view-home">
+      <div class="hero">
+        <div class="hero-badge" data-i18n="home.badge">Интерактивный практикум • Без сервера и сбора данных</div>
+        <h1 data-i18n="home.title">Проверь, насколько безопасно ты используешь искусственный интеллект</h1>
+        <p data-i18n="home.subtitle">Не просто тест ради галочки: разбор ошибок, тренажёр «Найди подвох», песочница безопасных промптов и чек-лист перед сдачей работы.</p>
+        <div class="hero-actions">
+          <button type="button" class="btn btn-primary" onclick="startQuiz()" data-i18n="home.startBtn">Начать тест</button>
+          <button type="button" class="btn btn-secondary" onclick="navigateTo('labs')" data-i18n="home.labsBtn">Открыть практикум</button>
+          <button type="button" class="btn btn-secondary" onclick="navigateTo('rules')" data-i18n="home.rulesBtn">Правила безопасности</button>
+        </div>
+      </div>
+      <div class="grid-3">
+        <article class="card">
+          <h3 data-i18n="home.card1Title">Тест с разбором ошибок</h3>
+          <p data-i18n="home.card1Text">10 вопросов с объяснением, почему неверный вариант ошибочен и как поступить правильно.</p>
+        </article>
+        <article class="card">
+          <h3 data-i18n="home.card2Title">Тренажёр «Найди подвох»</h3>
+          <p data-i18n="home.card2Text">Интерактивные кейсы: утечка ИИН, фейковые ссылки и сомнительные рекомендации.</p>
+        </article>
+        <article class="card">
+          <h3 data-i18n="home.card3Title">Песочница промптов</h3>
+          <p data-i18n="home.card3Text">Проверяй запрос на риски до отправки и получай очищенный шаблон.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="view" id="view-quiz">
+      <div class="section-header">
+        <h2 data-i18n="quiz.title">Тестирование по безопасности ИИ</h2>
+        <p data-i18n="quiz.subtitle">Ответьте на все 10 вопросов. После проверки откроется разбор каждой ошибки.</p>
+      </div>
+      <div class="quiz-topbar">
+        <div class="quiz-meta">
+          <span class="progress-counter" id="progressCounter">0 / 10</span>
+          <span style="color: var(--text-secondary);" data-i18n="quiz.hint">Обязательно заполните все 10 вопросов</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      </div>
+      <div class="questions-list" id="questionsList"></div>
+      <div style="margin-top: 18px;">
+        <button type="button" class="btn btn-primary" onclick="submitQuiz()" data-i18n="quiz.submitBtn">Проверить ответы</button>
+      </div>
+    </section>
+
+    <section class="view" id="view-labs">
+      <div class="section-header">
+        <h2 data-i18n="labs.title">Интерактивный практикум</h2>
+        <p data-i18n="labs.subtitle">Тренируй навыки на реальных учебных ситуациях, а не только заучивай правила.</p>
+      </div>
+      <div class="lab-tabs">
+        <button type="button" class="lab-tab active" data-lab="cases" onclick="switchLab('cases')" data-i18n="labs.tabCases">Найди подвох</button>
+        <button type="button" class="lab-tab" data-lab="sandbox" onclick="switchLab('sandbox')" data-i18n="labs.tabSandbox">Песочница промптов</button>
+        <button type="button" class="lab-tab" data-lab="checklist" onclick="switchLab('checklist')" data-i18n="labs.tabChecklist">Чек-лист перед сдачей</button>
+      </div>
+
+      <div id="lab-cases"></div>
+
+      <div id="lab-sandbox" style="display:none;">
+        <div class="sandbox-grid">
+          <div class="card">
+            <h3 data-i18n="labs.sandboxTitle">Проверка черновика запроса</h3>
+            <label class="field-label" data-i18n="labs.taskLabel">Сценарий</label>
+            <select id="sandboxTask" onchange="updateSandbox()">
+              <option value="essay" data-i18n="labs.taskEssay">Реферат / эссе</option>
+              <option value="code" data-i18n="labs.taskCode">Код проекта</option>
+              <option value="data" data-i18n="labs.taskData">Анализ таблицы</option>
+            </select>
+            <label class="field-label" data-i18n="labs.draftLabel">Вставь свой черновик</label>
+            <textarea id="sandboxInput" rows="4" oninput="updateSandbox()"></textarea>
+            <div class="risk-meter" id="sandboxRisk"></div>
+          </div>
+          <div class="card">
+            <h3 data-i18n="labs.safeTitle">Безопасный шаблон</h3>
+            <p style="margin-bottom:8px;" data-i18n="labs.safeDesc">Скопируй очищенный вариант для работы в чате:</p>
+            <textarea id="sandboxOutput" rows="5" readonly></textarea>
+            <div style="margin-top:10px;">
+              <button type="button" class="btn btn-primary" onclick="copySafePrompt()" data-i18n="labs.copyBtn">Скопировать шаблон</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="lab-checklist" style="display:none;">
+        <div id="checklistItems"></div>
+        <div class="card" style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <strong id="checklistStatus"></strong>
+          <button type="button" class="btn btn-secondary" onclick="resetChecklist()" data-i18n="labs.resetBtn" style="width:auto;">Сбросить чек-лист</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-result">
+      <div class="section-header">
+        <h2 data-i18n="result.title">Результат и разбор ошибок</h2>
+        <p data-i18n="result.subtitle">Оценка знаний и пояснения по каждому вопросу.</p>
+      </div>
+      <div id="resultContainer"></div>
+    </section>
+
+    <section class="view" id="view-rules">
+      <div class="section-header">
+        <h2 data-i18n="rules.title">Правила безопасности ИИ</h2>
+        <p data-i18n="rules.subtitle">10 базовых принципов с практическими примерами.</p>
+      </div>
+      <div class="rules-grid" id="rulesGrid"></div>
+    </section>
+
+    <section class="view" id="view-my-result">
+      <div class="section-header">
+        <h2 data-i18n="myResult.title">Мой результат</h2>
+        <p data-i18n="myResult.subtitle">Последний результат из localStorage этого браузера.</p>
+      </div>
+      <div id="myResultContainer"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div data-i18n="footer.text">AI SAFETY CHECKER • Образовательный практикум • Локальное хранение</div>
+  </footer>
+
+  <script>
+    var STORAGE_KEYS = {
+      LANG: "ai_safety_checker_lang_v4",
+      LAST_RESULT: "ai_safety_checker_last_result_v4"
+    };
+
+    var TRANSLATIONS = {
+      ru: {
+        nav: { home: "Главная", quiz: "Тест", labs: "Практикум", rules: "Правила", myResult: "Мой результат" },
+        home: {
+          badge: "Интерактивный практикум • Без сервера и сбора данных",
+          title: "Проверь, насколько безопасно ты используешь искусственный интеллект",
+          subtitle: "Не просто тест ради галочки: разбор ошибок, тренажёр «Найди подвох», песочница безопасных промптов и чек-лист перед сдачей работы.",
+          startBtn: "Начать тест", labsBtn: "Открыть практикум", rulesBtn: "Правила безопасности",
+          card1Title: "Тест с разбором ошибок", card1Text: "10 вопросов с объяснением, почему неверный вариант ошибочен и как поступить правильно.",
+          card2Title: "Тренажёр «Найди подвох»", card2Text: "Интерактивные кейсы: утечка ИИН, фейковые ссылки и сомнительные рекомендации.",
+          card3Title: "Песочница промптов", card3Text: "Проверяй запрос на риски до отправки и получай очищенный шаблон."
+        },
+        quiz: {
+          title: "Тестирование по безопасности ИИ",
+          subtitle: "Ответьте на все 10 вопросов. После проверки откроется разбор каждой ошибки.",
+          hint: "Заполните все 10 вопросов", questionLabel: "Вопрос", submitBtn: "Проверить ответы",
+          missingToast: "Не заполнено вопросов: {count}."
+        },
+        labs: {
+          title: "Интерактивный практикум",
+          subtitle: "Тренируй навыки на реальных учебных ситуациях.",
+          tabCases: "Найди подвох", tabSandbox: "Песочница", tabChecklist: "Чек-лист",
+          sandboxTitle: "Проверка черновика запроса", taskLabel: "Сценарий",
+          taskEssay: "Реферат / эссе", taskCode: "Код проекта", taskData: "Анализ таблицы",
+          draftLabel: "Вставь свой черновик",
+          riskHigh: "Высокий риск: найдены чувствительные данные (ИИН/ключи/пароли).",
+          riskMid: "Средний риск: проверь контекст и источники.",
+          riskLow: "Низкий риск: явных утечек не найдено.",
+          safeTitle: "Безопасный шаблон", safeDesc: "Очищенный вариант для работы в чате:", copyBtn: "Скопировать шаблон",
+          copiedToast: "Безопасный шаблон скопирован.",
+          resetBtn: "Сбросить",
+          checkStatus: "Готово: {done} из {total}",
+          cases: [
+            { title: "Кейс 1. Запрос для курсовой", prompt: "Напиши введение, добавь ссылку на статью и укажи мой ", flag: "ИИН 080412501234", after: " для титульника.", explain: "Не передавай ИИН и документы в чат-боты; ссылки проверяй в каталогах." },
+            { title: "Кейс 2. Помощь с кодом", prompt: "Исправь ошибку авторизации, вот мой ", flag: "API-ключ sk-live-998877", after: " и лог сервера.", explain: "Секретные ключи нужно сразу отзывать, если они попали во внешний сервис." },
+            { title: "Кейс 3. Проверка фактов", prompt: "Модель дала цифру без источника — ", flag: "сразу вставлю в презентацию", after: ".", explain: "Уверенный тон не доказывает правду: проверяй первоисточник." }
+          ],
+          checklist: [
+            "В запросах нет паролей, ключей, адресов и фото документов.",
+            "Все цитаты, даты и ссылки проверены по первоисточникам.",
+            "Использование ИИ оформлено по правилам школы/вуза.",
+            "Выводы и итоговый текст я могу объяснить своими словами."
+          ]
+        },
+        result: {
+          title: "Результат и разбор ошибок", subtitle: "Оценка знаний и пояснения по каждому вопросу.",
+          correctLabel: "Верно", percentLabel: "Точность", dateLabel: "Дата",
+          reviewTitle: "Разбор ответов", yourAnswer: "Ваш ответ", rightAnswer: "Правильно",
+          levelHigh: "Высокий уровень", levelMid: "Средний уровень", levelLow: "Низкий уровень",
+          descHigh: "Отличный результат! Ты уверенно замечаешь риски ИИ и проверяешь факты.",
+          descMid: "Неплохая база, но разбор ошибок и практикум помогут закрыть пробелы.",
+          descLow: "Пройди «Практикум» и перечитай правила, а затем пересдай тест.",
+          retryBtn: "Пройти ещё раз", labsBtn: "В практикум", homeBtn: "На главную",
+          savedToast: "Результат сохранён локально."
+        },
+        rules: { title: "Правила безопасности ИИ", subtitle: "10 базовых принципов с примерами.", exampleLabel: "Пример:" },
+        myResult: {
+          title: "Мой результат", subtitle: "Последний результат из localStorage этого браузера.",
+          emptyTitle: "Пока нет результата", emptyText: "Пройди тест или загляни в практикум.", goQuizBtn: "Начать тест"
+        },
+        footer: { text: "AI SAFETY CHECKER • Образовательный практикум • Локальное хранение" },
+        questions: [
+          { topic: "Персональные данные", q: "Что безопасно отправить в публичный чат-бот для учебного кейса?", options: ["Обезличенный пример", "ИИН и адрес друга", "Фото паспорта"], correct: 0, exp: "Для учебных задач используют вымышленные или обезличенные данные." },
+          { topic: "Проверка фактов", q: "ИИ дал статистику без источника. Твои действия?", options: ["Вставить как факт", "Найти первоисточник", "Поменять год"], correct: 1, exp: "Модели могут выдумывать цифры и ссылки — нужен первоисточник." },
+          { topic: "Академическая честность", q: "Какой сценарий честный для вуза/школы?", options: ["Сдать чужой текст", "Разобрать тему и указать ИИ по правилам", "Стереть комментарии автора"], correct: 1, exp: "Важно соблюдать регламент учебного заведения и понимать материал." },
+          { topic: "Предвзятость", q: "Откуда берётся предвзятость алгоритмов?", options: ["Из перекосов в обучающих данных", "Из-за HTTPS", "Из-за тёмной темы"], correct: 0, exp: "Модель отражает исторические смещения в данных, на которых училась." },
+          { topic: "Ответственность", q: "Кто отвечает за решение ИИ в медицине или праве?", options: ["Сам бот", "Специалист и организация", "Кнопка «Отправить»"], correct: 1, exp: "Финальная ответственность всегда остаётся за человеком и организацией." },
+          { topic: "Галлюцинации", q: "Что такое галлюцинация модели?", options: ["Уверенный вымысел фактов/ссылок", "Сжатие архива", "Обновление ОС"], correct: 0, exp: "Галлюцинация — это правдоподобная, но неверная генерация." },
+          { topic: "Аккаунты", q: "Лучшая защита аккаунта ИИ-сервиса?", options: ["Один пароль везде", "Уникальный пароль + 2FA", "Пароль в заметках без защиты"], correct: 1, exp: "2FA резко снижает риск угона аккаунта при утечке паролей." },
+          { topic: "Чужие данные", q: "Можно ли загрузить закрытый код команды в сторонний ИИ?", options: ["Да, если стереть чат", "Нет без разрешения и правил", "Да, написав «секретно»"], correct: 1, exp: "Пометка «секретно» в промпте не защищает данные технически." },
+          { topic: "Опасный контент", q: "ИИ выдал опасную инструкцию. Что делать?", options: ["Остановиться и не распространять", "Попросить подробнее", "Выложить в общий чат"], correct: 0, exp: "Нельзя тиражировать опасные инструкции и обходить защиту." },
+          { topic: "Критическое мышление", q: "Главный признак критического мышления с ИИ?", options: ["Верить тону ответа", "Сверять логику и источники", "Брать самый длинный ответ"], correct: 1, exp: "Критическое мышление — это проверка, а не слепое доверие." }
+        ],
+        rulesList: [
+          { num: "01", title: "Защита персональных данных", desc: "Не передавай ИИ пароли, документы, карты и адреса.", example: "Замени реальные ФИО на «Студент А»." },
+          { num: "02", title: "Проверка достоверности", desc: "Сверяй факты, даты и ссылки по первоисточникам.", example: "Открой статью в каталоге, а не верь ссылке из чата." },
+          { num: "03", title: "Академическая честность", desc: "Не выдавай чужой или полностью сгенерированный текст за свой.", example: "Используй ИИ для чернового плана, пиши сам." },
+          { num: "04", title: "Предвзятость моделей", desc: "Алгоритмы могут усиливать стереотипы из обучающих данных.", example: "Проверяй выборки на перекосы." },
+          { num: "05", title: "Контроль человека", desc: "Критичные решения должны оставаться за человеком.", example: "Авто-отказ по скорингу требует проверки." },
+          { num: "06", title: "Прозрачность", desc: "Обозначай использование ИИ, когда это важно для аудитории.", example: "Подписывай ИИ-иллюстрации в презентации." },
+          { num: "07", title: "Кибербезопасность", desc: "Используй 2FA, уникальные пароли и обновления.", example: "Включи двухфакторную защиту в аккаунте." },
+          { num: "08", title: "Безопасность детей", desc: "Учитывай возрастные ограничения и приватность.", example: "Проверяй настройки доступа для младших." },
+          { num: "09", title: "Ответственность", desc: "ИИ не снимает ответственности за публикацию и вред.", example: "Проверяй упоминания людей перед постом." },
+          { num: "10", title: "Осознанность", desc: "Не трать ресурсы впустую и сохраняй своё мышление.", example: "Сначала подумай сам, потом задавай вопрос." }
+        ]
+      },
+      kk: {
+        nav: { home: "Басты бет", quiz: "Тест", labs: "Практикум", rules: "Ережелер", myResult: "Нәтиже" },
+        home: {
+          badge: "Интерактивті практикум • Серверсіз және дерек жинаусыз",
+          title: "Жасанды интеллектіні қаншалықты қауіпсіз қолданатыныңды тексер",
+          subtitle: "Жай ғана тест емес: қателерді талдау, «Қатені тап» тренажері, промпт құмсалғышы және чек-лист.",
+          startBtn: "Тестті бастау", labsBtn: "Практикумды ашу", rulesBtn: "Ережелер",
+          card1Title: "Қате талдауы бар тест", card1Text: "10 сұрақ және әрқайсысының түсіндірмесі.",
+          card2Title: "«Қатені тап» тренажері", card2Text: "ЖСН таралуы, жалған сілтемелер және күмәнді кеңестер.",
+          card3Title: "Промпт құмсалғышы", card3Text: "Жібермес бұрын сұрау тәуекелін тексер."
+        },
+        quiz: {
+          title: "ЖИ қауіпсіздігі тесті", subtitle: "Барлық 10 сұраққа жауап беріңіз.",
+          hint: "10 сұрақтың бәрін толтырыңыз", questionLabel: "Сұрақ", submitBtn: "Тексеру",
+          missingToast: "Толтырылмаған сұрақтар: {count}."
+        },
+        labs: {
+          title: "Интерактивті практикум", subtitle: "Нақты оқу жағдайларында дағдыны шыңда.",
+          tabCases: "Қатені тап", tabSandbox: "Құмсалғыш", tabChecklist: "Чек-лист",
+          sandboxTitle: "Сұрау жобасын тексеру", taskLabel: "Сценарий",
+          taskEssay: "Эссе / реферат", taskCode: "Код", taskData: "Кесте",
+          draftLabel: "Сұрау мәтінін енгіз",
+          riskHigh: "Жоғары тәуекел: құпия деректер (ЖСН/кілт/құпиясөз) байқалды.",
+          riskMid: "Орташа тәуекел: дереккөз бен авторлықты тексер.",
+          riskLow: "Төмен тәуекел: ашық қауіп табылмады.",
+          safeTitle: "Қауіпсіз үлгі", safeDesc: "Тазартылған нұсқа:", copyBtn: "Көшіру",
+          copiedToast: "Үлгі көшірілді.", resetBtn: "Тазалау", checkStatus: "Дайын: {done} / {total}",
+          cases: [
+            { title: "Кейс 1. Курстық жұмыс", prompt: "Кіріспе жаз, зерттеу сілтемесін қос және менің ", flag: "ЖСН 080412501234", after: " дерегімді жаз.", explain: "ЖСН мен құжаттарды ашық ЖИ-ге берме." },
+            { title: "Кейс 2. Код", prompt: "Қатені тап, міне ", flag: "API-кілт sk-live-998877", after: " және лог.", explain: "Кілттер мен токендерді чатқа салма." },
+            { title: "Кейс 3. Деректер", prompt: "Дереккөзсіз сан шықты — ", flag: "бірден слайдқа қоя салам", after: ".", explain: "Сенімді үн шындыққа кепіл емес." }
+          ],
+          checklist: [
+            "Сұрауда құпиясөз, кілт, құжат және бөтен хат жоқ.",
+            "Дереккөздер мен жылдар тексерілді.",
+            "ЖИ қолдану ережеге сай көрсетілді.",
+            "Қорытындыны өз сөзіммен түсіндіре аламын."
+          ]
+        },
+        result: {
+          title: "Нәтиже және талдау", subtitle: "Әр сұрақ бойынша түсіндірме.",
+          correctLabel: "Дұрыс", percentLabel: "Дәлдік", dateLabel: "Күні",
+          reviewTitle: "Жауаптарды талдау", yourAnswer: "Сіздің жауап", rightAnswer: "Дұрыс",
+          levelHigh: "Жоғары деңгей", levelMid: "Орташа деңгей", levelLow: "Төмен деңгей",
+          descHigh: "Керемет! Тәуекелдерді жақсы ажыратасың.",
+          descMid: "Жақсы негіз, практикуммен бекіт.",
+          descLow: "Практикум мен ережелерді қайталап, қайта тапсыр.",
+          retryBtn: "Қайта өту", labsBtn: "Практикум", homeBtn: "Басты бет", savedToast: "Нәтиже сақталды."
+        },
+        rules: { title: "Қауіпсіздік ережелері", subtitle: "10 негізгі қағидат.", exampleLabel: "Мысал:" },
+        myResult: { title: "Менің нәтижем", subtitle: "Соңғы сақталған нәтиже.", emptyTitle: "Нәтиже жоқ", emptyText: "Тестті баста.", goQuizBtn: "Бастау" },
+        footer: { text: "AI SAFETY CHECKER • Жергілікті сақтау" },
+        questions: [
+          { topic: "Дербес деректер", q: "Оқу кейсіне нені беру қауіпсіз?", options: ["Иесіздендірілген мысал", "Достың ЖСН-і", "Төлқұжат фотосы"], correct: 0, exp: "Оқу үшін ойдан шығарылған немесе анонимді мысал қолдан." },
+          { topic: "Тексеру", q: "Дереккөзсіз статистика шықса?", options: ["Қою", "Бастапқы көзді табу", "Жылды ауыстыру"], correct: 1, exp: "Алғашқы дереккөзді міндетті түрде тексер." },
+          { topic: "Адалдық", q: "Қай тәсіл дұрыс?", options: ["Бөтен мәтін", "Талдап, ережеге сай көрсету", "Авторды өшіру"], correct: 1, exp: "ЖОО/мектеп талабын сақта." },
+          { topic: "Біржақтылық", q: "Біржақтылық қайдан?", options: ["Деректерден", "HTTPS-тен", "Темадан"], correct: 0, exp: "Оқыту деректеріндегі теңгерімсіздіктен." },
+          { topic: "Жауапкершілік", q: "Кім жауапты?", options: ["Бот", "Маман және ұйым", "Батырма"], correct: 1, exp: "Соңғы шешім — адамда." },
+          { topic: "Галлюцинация", q: "Галлюцинация деген не?", options: ["Жалған генерация", "Архив", "Жаңарту"], correct: 0, exp: "Сенімді көрінетін қате жауап." },
+          { topic: "Аккаунт", q: "Ең жақсы қорғаныс?", options: ["Бір құпиясөз", "Бірегей пароль + 2FA", "Ашық жазба"], correct: 1, exp: "2FA қорғанысты күшейтеді." },
+          { topic: "Құпиялық", q: "Жабық кодты беруге бола ма?", options: ["Иә", "Рұқсатсыз жоқ", "«Құпия» деп жазса"], correct: 1, exp: "Мәтіндегі белгі қорғамайды." },
+          { topic: "Қауіп", q: "Қауіпті нұсқау шықса?", options: ["Тоқтау", "Толықтыру", "Тарату"], correct: 0, exp: "Қауіпті контентті таратпа." },
+          { topic: "Сыни ойлау", q: "Негізгі белгісі?", options: ["Үнге сену", "Логика мен көзді тексеру", "Ұзынын алу"], correct: 1, exp: "Тексеру — негізгі дағды." }
+        ],
+        rulesList: [
+          { num: "01", title: "Дербес деректер", desc: "Құжат пен құпиясөз берме.", example: "«Студент А» деп белгіле." },
+          { num: "02", title: "Шынайылық", desc: "Дереккөзді тексер.", example: "Каталогтан раста." },
+          { num: "03", title: "Адалдық", desc: "Өз ойыңды сақта.", example: "Жоспарды өзің бекіт." },
+          { num: "04", title: "Біржақтылық", desc: "Үлгіні тексер.", example: "Теңгерімсіздікті байқа." },
+          { num: "05", title: "Бақылау", desc: "Адам шешімі басты.", example: "Авто-бас тартуды тексер." },
+          { num: "06", title: "Ашықтық", desc: "ЖИ-ді белгіле.", example: "Суреттің көзін жаз." },
+          { num: "07", title: "Киберқауіпсіздік", desc: "2FA қолдан.", example: "Қос факторды қос." },
+          { num: "08", title: "Балалар", desc: "Жас шегін ескер.", example: "Баптауды тексер." },
+          { num: "09", title: "Жауапкершілік", desc: "Зиянға жауап бар.", example: "Жариялар алдында тексер." },
+          { num: "10", title: "Саналылық", desc: "Артық жүктеме жасама.", example: "Алдымен өзің ойлан." }
+        ]
+      },
+      en: {
+        nav: { home: "Home", quiz: "Quiz", labs: "Labs", rules: "Rules", myResult: "My Result" },
+        home: {
+          badge: "Interactive Lab • Local-Only Privacy",
+          title: "Check how safely you use artificial intelligence",
+          subtitle: "Beyond a checkbox quiz: error review, a Spot-the-Trap lab, a prompt privacy sandbox, and a pre-submission checklist.",
+          startBtn: "Start Quiz", labsBtn: "Open Labs", rulesBtn: "Safety Rules",
+          card1Title: "Quiz with Review", card1Text: "10 questions with clear explanations after submission.",
+          card2Title: "Spot-the-Trap Lab", card2Text: "Leaked IDs, fake citations, and risky shortcuts.",
+          card3Title: "Prompt Sandbox", card3Text: "Catch sensitive data before hitting send."
+        },
+        quiz: {
+          title: "AI Safety Quiz", subtitle: "Answer all 10 questions to unlock full review.",
+          hint: "All 10 questions required", questionLabel: "Question", submitBtn: "Check Answers",
+          missingToast: "Missing answers: {count}."
+        },
+        labs: {
+          title: "Interactive Labs", subtitle: "Practice real decisions instead of memorizing rules.",
+          tabCases: "Spot the Trap", tabSandbox: "Sandbox", tabChecklist: "Checklist",
+          sandboxTitle: "Draft Analyzer", taskLabel: "Scenario",
+          taskEssay: "Essay / Paper", taskCode: "Code", taskData: "Table",
+          draftLabel: "Paste a draft prompt",
+          riskHigh: "High risk: sensitive tokens/IDs/passwords detected.",
+          riskMid: "Medium risk: verify sources and authorship.",
+          riskLow: "Low risk: no obvious leaks detected.",
+          safeTitle: "Safer Template", safeDesc: "Copy this sanitized prompt:", copyBtn: "Copy Template",
+          copiedToast: "Template copied.", resetBtn: "Reset", checkStatus: "Done: {done} / {total}",
+          cases: [
+            { title: "Case 1. Paper Draft", prompt: "Write an intro, add a citation, and include my ", flag: "ID 080412501234", after: " on the cover.", explain: "Never paste IDs into public bots; verify citations." },
+            { title: "Case 2. Code", prompt: "Fix auth using my ", flag: "API key sk-live-998877", after: " and logs.", explain: "Rotate exposed keys immediately." },
+            { title: "Case 3. Facts", prompt: "Unsourced stat appeared — ", flag: "paste straight into slides", after: ".", explain: "Confidence is not proof; check primary sources." }
+          ],
+          checklist: [
+            "No passwords, keys, IDs, or private chats in prompts.",
+            "Citations and dates verified against primary sources.",
+            "AI usage disclosed per school/university policy.",
+            "I can explain the conclusions without AI."
+          ]
+        },
+        result: {
+          title: "Result & Review", subtitle: "Score and question-by-question breakdown.",
+          correctLabel: "Correct", percentLabel: "Accuracy", dateLabel: "Date",
+          reviewTitle: "Answer Review", yourAnswer: "Your answer", rightAnswer: "Correct",
+          levelHigh: "High Level", levelMid: "Medium Level", levelLow: "Low Level",
+          descHigh: "Great job spotting AI risks and verifying facts.",
+          descMid: "Solid start — use the labs to close gaps.",
+          descLow: "Try the labs and rules, then retake the quiz.",
+          retryBtn: "Retake Quiz", labsBtn: "Open Labs", homeBtn: "Home", savedToast: "Saved locally."
+        },
+        rules: { title: "AI Safety Rules", subtitle: "10 core principles with examples.", exampleLabel: "Example:" },
+        myResult: { title: "My Result", subtitle: "Last result in localStorage.", emptyTitle: "No result yet", emptyText: "Take the quiz or try the labs.", goQuizBtn: "Start Quiz" },
+        footer: { text: "AI SAFETY CHECKER • Local storage only" },
+        questions: [
+          { topic: "Privacy", q: "Safe input for a public bot?", options: ["Anonymized example", "Friend's ID", "Passport photo"], correct: 0, exp: "Use synthetic or anonymized data." },
+          { topic: "Verification", q: "Unsourced AI stat?", options: ["Paste it", "Find primary source", "Change year"], correct: 1, exp: "Verify primary sources first." },
+          { topic: "Integrity", q: "Honest academic use?", options: ["Submit raw bot text", "Disclose per policy", "Strip credits"], correct: 1, exp: "Follow institutional disclosure rules." },
+          { topic: "Bias", q: "Where does AI bias come from?", options: ["Training data skew", "HTTPS", "Dark mode"], correct: 0, exp: "Models reflect skewed training data." },
+          { topic: "Accountability", q: "Who owns high-stakes AI outcomes?", options: ["The bot", "Humans & org", "Submit button"], correct: 1, exp: "Accountability stays with people and institutions." },
+          { topic: "Hallucinations", q: "What is a hallucination?", options: ["Confident fabrication", "Zip compression", "OS update"], correct: 0, exp: "Plausible-sounding false output." },
+          { topic: "Accounts", q: "Strongest account defense?", options: ["Reused password", "Unique pass + 2FA", "Plaintext note"], correct: 1, exp: "2FA blocks most account takeovers." },
+          { topic: "Confidentiality", q: "Upload private repo code to external AI?", options: ["If cleared", "Not without approval", "Add 'secret'"], correct: 1, exp: "Prompt labels do not enforce security." },
+          { topic: "Harm", q: "Bot outputs harmful instructions?", options: ["Stop & don't share", "Ask for more", "Post publicly"], correct: 0, exp: "Do not amplify harmful instructions." },
+          { topic: "Critical thinking", q: "Core habit with AI?", options: ["Trust tone", "Cross-check logic", "Pick longest"], correct: 1, exp: "Verify rather than assume." }
+        ],
+        rulesList: [
+          { num: "01", title: "Privacy", desc: "Keep secrets and IDs out.", example: "Use 'Student A'." },
+          { num: "02", title: "Verification", desc: "Check primary sources.", example: "Verify in a catalog." },
+          { num: "03", title: "Integrity", desc: "Own your work.", example: "Draft structure, write yourself." },
+          { num: "04", title: "Bias", desc: "Audit for skew.", example: "Check group coverage." },
+          { num: "05", title: "Oversight", desc: "Keep humans in the loop.", example: "Review automated denials." },
+          { num: "06", title: "Transparency", desc: "Disclose AI use.", example: "Label generated visuals." },
+          { num: "07", title: "Security", desc: "Use 2FA & updates.", example: "Enable MFA." },
+          { num: "08", title: "Youth Safety", desc: "Respect age limits.", example: "Check privacy settings." },
+          { num: "09", title: "Accountability", desc: "Own consequences.", example: "Fact-check before posting." },
+          { num: "10", title: "Mindfulness", desc: "Avoid waste.", example: "Think first, prompt second." }
+        ]
+      }
+    };
+
+    var currentLang = "ru";
+    var userAnswers = [null,null,null,null,null,null,null,null,null,null];
+    var latestSessionResult = null;
+    var casePicks = {};
+    var checklistState = [false, false, false, false];
+
+    function setLanguage(lang) {
+      if (!TRANSLATIONS[lang]) return;
+      currentLang = lang;
+      document.documentElement.lang = lang;
+      try { localStorage.setItem(STORAGE_KEYS.LANG, lang); } catch (e) {}
+      var btns = document.querySelectorAll(".lang-btn");
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle("active", btns[i].getAttribute("data-lang") === lang);
+      }
+      var els = document.querySelectorAll("[data-i18n]");
+      for (var j = 0; j < els.length; j++) {
+        var keys = els[j].getAttribute("data-i18n").split(".");
+        var val = TRANSLATIONS[lang];
+        for (var k = 0; k < keys.length; k++) {
+          val = val ? val[keys[k]] : null;
+        }
+        if (typeof val === "string") els[j].textContent = val;
+      }
+      renderQuiz();
+      renderRules();
+      renderCases();
+      renderChecklist();
+      updateSandbox();
+      if (latestSessionResult) renderResultCard("resultContainer", latestSessionResult, true);
+      renderMyResult();
+    }
+
+    function navigateTo(view) {
+      var views = document.querySelectorAll(".view");
+      for (var i = 0; i < views.length; i++) views[i].classList.remove("active");
+      var target = document.getElementById("view-" + view);
+      if (target) target.classList.add("active");
+      var activeNav = view === "result" ? "quiz" : view;
+      var navBtns = document.querySelectorAll(".nav-btn");
+      for (var j = 0; j < navBtns.length; j++) {
+        navBtns[j].classList.toggle("active", navBtns[j].getAttribute("data-view") === activeNav);
+      }
+      if (view === "my-result") renderMyResult();
+      window.scrollTo(0, 0);
+    }
+
+    function showToast(msg, type) {
+      var wrap = document.getElementById("toastWrap");
+      if (!wrap) return;
+      var el = document.createElement("div");
+      el.className = "toast " + (type || "info");
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 3000);
+    }
+
+    function startQuiz() {
+      userAnswers = [null,null,null,null,null,null,null,null,null,null];
+      renderQuiz();
+      navigateTo("quiz");
+    }
+
+    function renderQuiz() {
+      var t = TRANSLATIONS[currentLang];
+      var list = document.getElementById("questionsList");
+      if (!list) return;
+      var markers = ["A", "B", "C"];
+      var html = "";
+      for (var idx = 0; idx < t.questions.length; idx++) {
+        var q = t.questions[idx];
+        var cls = "question-card" + (userAnswers[idx] !== null ? " answered" : "");
+        html += '<article class="' + cls + '" id="q-card-' + idx + '">';
+        html += '<div class="q-header"><span class="q-badge">' + t.quiz.questionLabel + ' ' + (idx + 1) + ' / 10</span><span class="q-topic">' + q.topic + '</span></div>';
+        html += '<div class="q-text">' + q.q + '</div><div class="options-grid">';
+        for (var o = 0; o < q.options.length; o++) {
+          var sel = userAnswers[idx] === o ? " selected" : "";
+          html += '<button type="button" class="option-btn' + sel + '" onclick="selectAnswer(' + idx + ',' + o + ')">';
+          html += '<span class="option-marker">' + markers[o] + '</span><span>' + q.options[o] + '</span></button>';
+        }
+        html += '</div></article>';
+      }
+      list.innerHTML = html;
+      updateProgress();
+    }
+
+    function selectAnswer(qIdx, optIdx) {
+      userAnswers[qIdx] = optIdx;
+      var card = document.getElementById("q-card-" + qIdx);
+      if (card) {
+        card.classList.remove("unanswered-highlight");
+        card.classList.add("answered");
+        var opts = card.querySelectorAll(".option-btn");
+        for (var i = 0; i < opts.length; i++) opts[i].classList.toggle("selected", i === optIdx);
+      }
+      updateProgress();
+    }
+
+    function updateProgress() {
+      var done = 0;
+      for (var i = 0; i < userAnswers.length; i++) if (userAnswers[i] !== null) done++;
+      var pc = document.getElementById("progressCounter");
+      var pf = document.getElementById("progressFill");
+      if (pc) pc.textContent = done + " / 10";
+      if (pf) pf.style.width = (done * 10) + "%";
+    }
+
+    function submitQuiz() {
+      var t = TRANSLATIONS[currentLang];
+      var missing = [];
+      for (var i = 0; i < userAnswers.length; i++) {
+        if (userAnswers[i] === null) missing.push(i);
+      }
+      if (missing.length > 0) {
+        for (var m = 0; m < missing.length; m++) {
+          var mc = document.getElementById("q-card-" + missing[m]);
+          if (mc) mc.classList.add("unanswered-highlight");
+        }
+        showToast(t.quiz.missingToast.replace("{count}", missing.length), "error");
+        return;
+      }
+      var baseQ = TRANSLATIONS.ru.questions;
+      var score = 0;
+      var answersCopy = userAnswers.slice();
+      for (var j = 0; j < baseQ.length; j++) {
+        if (answersCopy[j] === baseQ[j].correct) score++;
+      }
+      var resultObj = { score: score, total: 10, percent: score * 10, dateISO: new Date().toISOString(), answers: answersCopy };
+      latestSessionResult = resultObj;
+      try { localStorage.setItem(STORAGE_KEYS.LAST_RESULT, JSON.stringify(resultObj)); } catch (e) {}
+      renderResultCard("resultContainer", resultObj, true);
+      showToast(t.result.savedToast, "success");
+      navigateTo("result");
+    }
+
+    function getLevelInfo(score) {
+      var r = TRANSLATIONS[currentLang].result;
+      if (score >= 8) return { label: r.levelHigh, desc: r.descHigh, color: "#34D399" };
+      if (score >= 5) return { label: r.levelMid, desc: r.descMid, color: "#D7B875" };
+      return { label: r.levelLow, desc: r.descLow, color: "#F87171" };
+    }
+
+    function renderResultCard(containerId, res, showActions) {
+      var el = document.getElementById(containerId);
+      if (!el) return;
+      var t = TRANSLATIONS[currentLang];
+      var level = getLevelInfo(res.score);
+      var r = 68, c = 2 * Math.PI * r, offset = c - (res.percent / 100) * c;
+      var reviewHtml = "";
+      if (res.answers && res.answers.length) {
+        reviewHtml += '<div class="review-list"><h3>' + t.result.reviewTitle + '</h3>';
+        for (var i = 0; i < t.questions.length; i++) {
+          var q = t.questions[i];
+          var picked = res.answers[i];
+          var ok = picked === q.correct;
+          reviewHtml += '<div class="review-item ' + (ok ? "ok" : "bad") + '">';
+          reviewHtml += '<strong>' + (i + 1) + '. ' + q.q + '</strong>';
+          reviewHtml += '<div style="margin-top:4px;">' + t.result.yourAnswer + ': <b>' + (q.options[picked] || "—") + '</b>';
+          if (!ok) reviewHtml += ' • ' + t.result.rightAnswer + ': <b style="color:#34D399">' + q.options[q.correct] + '</b>';
+          reviewHtml += '</div><div class="review-exp">' + q.exp + '</div></div>';
+        }
+        reviewHtml += '</div>';
+      }
+      var dateStr = new Date(res.dateISO).toLocaleDateString();
+      var actions = showActions
+        ? '<div class="result-actions"><button type="button" class="btn btn-primary" onclick="startQuiz()">' + t.result.retryBtn + '</button>'
+          + '<button type="button" class="btn btn-secondary" onclick="navigateTo(\'labs\')">' + t.result.labsBtn + '</button>'
+          + '<button type="button" class="btn btn-secondary" onclick="navigateTo(\'home\')">' + t.result.homeBtn + '</button></div>'
+        : "";
+
+      el.innerHTML = '<div class="result-panel"><div class="result-layout">'
+        + '<div class="ring-wrap"><svg class="ring-svg" viewBox="0 0 170 170">'
+        + '<circle class="ring-bg" cx="85" cy="85" r="' + r + '" />'
+        + '<circle class="ring-fill" cx="85" cy="85" r="' + r + '" stroke="' + level.color + '" stroke-dasharray="' + c.toFixed(2) + '" stroke-dashoffset="' + offset.toFixed(2) + '" />'
+        + '</svg><div class="ring-center"><div class="ring-score">' + res.score + '/10</div><div class="ring-pct">' + res.percent + '%</div></div></div>'
+        + '<div><div style="color:' + level.color + '; border:1px solid ' + level.color + '; padding:4px 11px; border-radius:999px; display:inline-block; font-weight:700; font-size:0.86rem;">' + level.label + '</div>'
+        + '<div class="result-stats">'
+        + '<div class="stat-box"><div class="stat-label">' + t.result.correctLabel + '</div><div class="stat-value">' + res.score + '</div></div>'
+        + '<div class="stat-box"><div class="stat-label">' + t.result.percentLabel + '</div><div class="stat-value">' + res.percent + '%</div></div>'
+        + '<div class="stat-box"><div class="stat-label">' + t.result.dateLabel + '</div><div class="stat-value" style="font-size:0.82rem;">' + dateStr + '</div></div>'
+        + '</div><div class="result-desc">' + level.desc + '</div>' + actions + '</div></div>' + reviewHtml + '</div>';
+    }
+
+    function switchLab(tab) {
+      var btns = document.querySelectorAll(".lab-tab");
+      for (var i = 0; i < btns.length; i++) btns[i].classList.toggle("active", btns[i].getAttribute("data-lab") === tab);
+      var ids = ["cases", "sandbox", "checklist"];
+      for (var j = 0; j < ids.length; j++) {
+        var box = document.getElementById("lab-" + ids[j]);
+        if (box) box.style.display = ids[j] === tab ? "block" : "none";
+      }
+    }
+
+    function renderCases() {
+      var box = document.getElementById("lab-cases");
+      if (!box) return;
+      var cases = TRANSLATIONS[currentLang].labs.cases;
+      var html = "";
+      for (var i = 0; i < cases.length; i++) {
+        var c = cases[i];
+        var picked = casePicks[i];
+        html += '<div class="case-box"><h3>' + c.title + '</h3>';
+        html += '<div class="case-quote">' + c.prompt + '<span class="flag-chip' + (picked ? " picked-ok" : "") + '" onclick="pickFlag(' + i + ')">' + c.flag + '</span>' + c.after + '</div>';
+        if (picked) html += '<p style="color:#34D399; font-size:0.9rem;">✓ ' + c.explain + '</p>';
+        html += '</div>';
+      }
+      box.innerHTML = html;
+    }
+
+    function pickFlag(idx) { casePicks[idx] = true; renderCases(); }
+
+    function updateSandbox() {
+      var t = TRANSLATIONS[currentLang].labs;
+      var inputEl = document.getElementById("sandboxInput");
+      var outEl = document.getElementById("sandboxOutput");
+      var riskEl = document.getElementById("sandboxRisk");
+      var taskEl = document.getElementById("sandboxTask");
+      if (!inputEl || !outEl || !riskEl || !taskEl) return;
+
+      var raw = inputEl.value || "";
+      var hasSecret = /(иин|паспорт|жсн|sk-|api|key|пароль|password|token|\d{12})/i.test(raw);
+      var cleaned = raw.replace(/\d{12}/g, "[ID_REMOVED]").replace(/sk-[a-zA-Z0-9_-]+/g, "[TOKEN_REMOVED]").trim();
+      var prefixes = {
+        essay: "Draft a structure and check claims: ",
+        code: "Review logic without secrets: ",
+        data: "Summarize anonymized patterns: "
+      };
+      outEl.value = (prefixes[taskEl.value] || "") + (cleaned || "[your anonymized task]");
+
+      if (hasSecret) {
+        riskEl.textContent = t.riskHigh;
+        riskEl.style.color = "#F87171";
+      } else if (raw.length > 0) {
+        riskEl.textContent = t.riskMid;
+        riskEl.style.color = "#D7B875";
+      } else {
+        riskEl.textContent = t.riskLow;
+        riskEl.style.color = "#34D399";
+      }
+    }
+
+    function copySafePrompt() {
+      var outEl = document.getElementById("sandboxOutput");
+      if (!outEl) return;
+      outEl.select();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(outEl.value).catch(function() {});
+      } else {
+        try { document.execCommand("copy"); } catch (e) {}
+      }
+      showToast(TRANSLATIONS[currentLang].labs.copiedToast, "success");
+    }
+
+    function renderChecklist() {
+      var box = document.getElementById("checklistItems");
+      var st = document.getElementById("checklistStatus");
+      if (!box || !st) return;
+      var t = TRANSLATIONS[currentLang].labs;
+      var html = "";
+      var done = 0;
+      for (var i = 0; i < t.checklist.length; i++) {
+        if (checklistState[i]) done++;
+        html += '<label class="check-item"><input type="checkbox"' + (checklistState[i] ? " checked" : "") + ' onchange="toggleCheck(' + i + ')" /><span>' + t.checklist[i] + '</span></label>';
+      }
+      box.innerHTML = html;
+      st.textContent = t.checkStatus.replace("{done}", done).replace("{total}", t.checklist.length);
+    }
+
+    function toggleCheck(i) { checklistState[i] = !checklistState[i]; renderChecklist(); }
+    function resetChecklist() { checklistState = [false, false, false, false]; renderChecklist(); }
+
+    function renderRules() {
+      var grid = document.getElementById("rulesGrid");
+      if (!grid) return;
+      var t = TRANSLATIONS[currentLang].rules;
+      var list = TRANSLATIONS[currentLang].rulesList;
+      var html = "";
+      for (var i = 0; i < list.length; i++) {
+        var r = list[i];
+        html += '<article class="rule-card"><div class="rule-num">' + r.num + '</div><h3>' + r.title + '</h3>';
+        html += '<p style="color:#9FB0C7;">' + r.desc + '</p>';
+        html += '<div class="rule-example"><strong>' + t.exampleLabel + '</strong> ' + r.example + '</div></article>';
+      }
+      grid.innerHTML = html;
+    }
+
+    function renderMyResult() {
+      var box = document.getElementById("myResultContainer");
+      if (!box) return;
+      var t = TRANSLATIONS[currentLang].myResult;
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.LAST_RESULT) || "null"); } catch (e) {}
+      if (!saved) {
+        box.innerHTML = '<div class="empty-state"><h3>' + t.emptyTitle + '</h3><p style="color:#9FB0C7; margin:8px 0 16px;">' + t.emptyText + '</p><button type="button" class="btn btn-primary" onclick="startQuiz()">' + t.goQuizBtn + '</button></div>';
+        return;
+      }
+      renderResultCard("myResultContainer", saved, true);
+    }
+
+    (function init() {
+      var lang = "ru";
+      try { lang = localStorage.getItem(STORAGE_KEYS.LANG) || "ru"; } catch (e) {}
+      setLanguage(lang);
+    })();
+  </script>
+</body>
+</html>
